@@ -1,0 +1,22 @@
+{
+  "name": "토닥토닥 · 아기 동물 돌보기",
+  "short_name": "토닥토닥",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#beeadd",
+  "theme_color": "#b9e9da",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
