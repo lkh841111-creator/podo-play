@@ -1,5 +1,5 @@
 const prefix='podo-play-'+self.registration.scope+'-';
-const version=prefix+'2.0';
+const version=prefix+'2.1';
 const files=[
   "./",
   "index.html",
@@ -30,7 +30,31 @@ const files=[
   "assets/icon-512.png",
   "assets/Jua.ttf",
   "assets/pop.wav",
-  "assets/shine.wav"
+  "assets/shine.wav",
+  "music.js",
+  "assets/bgm0.mp3",
+  "assets/bgm1.mp3",
+  "assets/bgm2.mp3",
+  "assets/bgm3.mp3",
+  "assets/bgm4.mp3",
+  "assets/bgm5.mp3",
+  "assets/bgm6.mp3",
+  "assets/bgm7.mp3",
+  "assets/bgm8.mp3",
+  "assets/bgm9.mp3",
+  "assets/bgm10.mp3",
+  "assets/bgm11.mp3",
+  "assets/bgm12.mp3",
+  "assets/bgm13.mp3",
+  "assets/bgm14.mp3",
+  "assets/bgm15.mp3",
+  "assets/bgm16.mp3",
+  "assets/bgm17.mp3",
+  "assets/bgm18.mp3",
+  "assets/bgm19.mp3",
+  "assets/bgm20.mp3",
+  "assets/bgm21.mp3",
+  "assets/bgm22.mp3"
 ];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version);

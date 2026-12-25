@@ -30,7 +30,12 @@ function audioSetup(){
  }catch{}
 }
 function play(name){
- if(!sound||!context) return;
+ if(!sound||document.hidden) return;
+ if(!context){
+  const fx=clips[name]??=podoPlayer(name,name==='shine' ? .17 : .45);
+  fx.currentTime=0;fx.play().catch(()=>{});
+  return;
+ }
  if(context.state!=='running') context.resume().catch(()=>{});
  if(!clips[name]) return;
  const src=context.createBufferSource(), volume=context.createGain();
@@ -41,13 +46,18 @@ try{sound=localStorage.getItem('podo-sound')!=='off'}catch{}
 function soundButton(){
  $('sound').innerHTML=icon(sound?'sound':'mute');
  $('sound').setAttribute('aria-pressed',String(sound));
+ $('sound').setAttribute('aria-label',sound?'전체 소리 끄기':'전체 소리 켜기');
 }
-$('sound').onclick=()=>{
- sound=!sound; soundButton();
+function setSound(value){
+ sound=value; soundButton();
  try{localStorage.setItem('podo-sound',sound?'on':'off')}catch{}
- if(sound)play('pop');else context?.suspend().catch(()=>{});
-};
+ if(sound)play('pop');
+ else{haltMusic();pauseAudio()}
+ music.masterChanged();
+}
 audioSetup();soundButton();
+const music=createMusic(context,()=>sound,()=>setSound(true));
+$('sound').onclick=()=>setSound(!sound);
 
 const rooms=[
  ['돌보기','heart','#ffa89c',{cold:'감기 돌보기',diaper:'기저귀 갈기',bath:'거품 목욕',salon:'뽀송 미용실',bugs:'벌레 잡기',teeth:'치카치카'}],
@@ -62,14 +72,16 @@ let kind='cat',tab=0,active='',dispose,session=0,finished=false,track,timed=fals
 const read=k=>{try{return localStorage.getItem('podo2-'+k)}catch{return null}};
 const save=(k,v)=>{try{localStorage.setItem('podo2-'+k,v)}catch{}};
 if(Object.keys(names).includes(read('pal')))kind=read('pal');
-function haltMusic(){if(track){try{track.stop()}catch{}track=null}}
+function haltMusic(){tunePending++;if(track){try{context?track.stop():track.pause()}catch{}track=null}}
 let tunePending=0;
 async function tune(i){
- const t=++tunePending, s=session;
  haltMusic();
- if(!sound||!context)return;
- if(context.state!=='running')context.resume().catch(()=>{});
+ const t=tunePending,s=session;
+ music.scene(null);
+ if(!sound||document.hidden)return;
  const name='dream'+i;
+ if(!context){track=podoPlayer(name,.65);track.play().catch(()=>{});return}
+ if(context.state!=='running')context.resume().catch(()=>{});
  try{
  if(!clips[name]){
   const buff=window.podoAudio?Uint8Array.from(atob(window.podoAudio[name]),c=>c.charCodeAt(0)).buffer:await (await fetch('assets/'+name+'.wav')).arrayBuffer();
@@ -77,15 +89,15 @@ async function tune(i){
  }
  if(!sound||s!==session||t!==tunePending)return;
  track=context.createBufferSource();track.buffer=clips[name];
- const gain=context.createGain();gain.gain.value=.65;track.connect(gain);gain.connect(context.destination);track.start();
- }catch{}
+ const gain=context.createGain();gain.gain.value=.65;track.connect(gain);gain.connect(context.destination);track.start(context.currentTime+.14);
+ }catch{if(s===session&&t===tunePending)music.scene('bed')}
 }
-$('sound').addEventListener('click',()=>{if(!sound)haltMusic()});
 const owned=id=>read(kind+'-'+id)==='1';
 const on=(el,fn)=>el.addEventListener('click',e=>{
  const b=e.target.closest('button');if(b){play('pop');fn(b)}
 });
 function showMenu(){
+ music.scene('lobby');
  game.dataset.mode='menu';game.dataset.scene=tab;
  $('hint').innerHTML='<span>토닥토닥</span> <small>놀이방</small>';
  if(tab===2){
@@ -144,6 +156,7 @@ function finish(id,result){
 }
 function start(id){
  reset();active=id;tab=rooms.findIndex(r=>id in r[3]);
+ music.scene(id);
  lobby.hidden=true;field.hidden=false;
  game.dataset.mode='play';game.dataset.scene=id==='bath'?2:tab===1?1:tab===3?3:0;
  $('home').innerHTML=icon('home');$('home').setAttribute('aria-label','놀이방으로');
@@ -161,7 +174,20 @@ on($('tabs'),b=>{tab=Number(b.dataset.tab);showMenu()});
 on($('games'),b=>start(b.dataset.game));
 $('home').onclick=()=>{play('pop');if(active)home();else album()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')active?home():close()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)context?.suspend().catch(()=>{});else if(sound)context?.resume().catch(()=>{})});
+function wake(){
+ if(sound&&!document.hidden){context?.resume().catch(()=>{});music.wake()}
+}
+function pauseAudio(){
+ music.pause();
+ if(context)context.suspend().catch(()=>{});
+ else{
+  Object.values(clips).forEach(clip=>clip.pause());
+  track?.pause();
+ }
+}
+window.addEventListener('pagehide',pauseAudio);
+window.addEventListener('pageshow',wake);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseAudio();else wake()});
 function fit(){
  const r=$('safe').getBoundingClientRect();
  game.style.setProperty('--u',Math.min(r.height*.01,r.width*.015)+'px');

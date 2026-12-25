@@ -25,7 +25,10 @@
     <header>
       <button class="round" id="home" aria-label="놀이방으로"></button>
       <h1 id="hint" aria-live="polite"></h1>
-      <button class="round" id="sound" aria-label="효과음"></button>
+      <div class="sound-controls">
+        <button class="round" id="music" aria-label="배경음악"></button>
+        <button class="round" id="sound" aria-label="전체 소리"></button>
+      </div>
     </header>
     <div id="playfield"></div>
     <section id="lobby">
@@ -47,6 +50,7 @@
 <script src="care.js"></script>
 <script src="kitchen.js"></script>
 <script src="explore.js"></script>
+<script src="music.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
