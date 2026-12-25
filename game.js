@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id);
-const game=$('game'), tray=$('tray'), friend=$('friend'), pet=$('pet'), speech=document.querySelector('.speech');
+const game=$('game');
 const icons={
  home:'<path fill="#ffbf76" d="M17 44h66v39q0 7-8 7H25q-8 0-8-7Z"/><path fill="#ff8271" d="M6 45 44 11q6-5 12 0l38 34q6 7-6 13L50 26 12 58Q0 53 6 45Z"/><path fill="#fff8db" d="M38 90V68a12 12 0 0 1 24 0V90Z"/>',
  sound:'<path d="M12 34h14l22-19q7-5 7 4v62q0 9-7 4L26 66H12q-5 0-5-6V40q0-6 5-6Z" fill="#ffca4f"/><path d="M28 35v30" stroke="#d0883e"/><path d="M69 33q15 17 0 34M80 18q29 32 0 64" stroke-width="8"/>',
@@ -15,14 +15,7 @@ const icons={
 };
 const icon=(name,cls='')=>'<svg aria-hidden="true" class="'+cls+'" viewBox="0 0 100 100" stroke="#633c34" fill="none" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';
 const names={cat:'모모',bunny:'라라',pup:'두부'};
-const things={tissue:'휴지',water:'물',blanket:'이불',soup:'죽',apple:'사과',milk:'우유',duck:'오리',soap:'비누',towel:'수건',book:'그림책',bear:'곰 인형',moon:'달 조명'};
-const scenes=[
- {title:'감기 돌보기',color:'#ffe39e',keys:['tissue','water','blanket'],ask:['코를 닦아 줘!','물 한 모금 줘!','이불 덮어 줘!'],moods:['sniffle','idle','sleepy'],end:'이제 포근해!'},
- {title:'밥 먹기',color:'#ffc1ae',keys:['soup','apple','milk'],ask:['죽 먹고 싶어!','사과 줄래?','우유도 줘!'],moods:['hungry','hungry','idle'],end:'배가 불러!'},
- {title:'목욕하기',color:'#ade5f4',keys:['duck','soap','towel'],ask:['오리랑 놀자!','거품을 내 줘!','닦아 줘!'],moods:['idle','idle','happy'],end:'보송보송해!'},
- {title:'잠자기',color:'#dfd1ff',keys:['book','bear','moon'],ask:['책 읽어 줘!','곰 인형 줘!','불을 꺼 줘!'],moods:['idle','sleepy','sleepy'],end:'잘 자, 쿨쿨…'}
-];
-let kind='cat', scene=0, step=0, order=[], busy=false, drag=null, sound=true, timers=[], cheerTimer;
+let sound=true;
 const clips={};
 let context;
 function audioSetup(){
@@ -55,190 +48,130 @@ $('sound').onclick=()=>{
  if(sound)play('pop');else context?.suspend().catch(()=>{});
 };
 audioSetup();soundButton();
-$('home').innerHTML=icon('home');$('close').innerHTML=icon('close');
-const after=(ms,f)=>timers.push(setTimeout(f,ms));
-function say(art,text){speech.innerHTML=art+'<span>'+text+'</span>'}
-function hearts(){
- $('hearts').innerHTML=[0,1,2].map(i=>icon(i<step?'heart':'empty',i===step-1?'fill':'')).join('');
- $('hearts').setAttribute('aria-label','하트 3개 중 '+step+'개');
-}
-function sparkle(bubbles=false){
- $('particles').innerHTML=Array.from({length:7},(_,i)=>
- '<i class="'+(bubbles?'bubble':'')+'" style="left:'+[-1,9,78,90,73,2,87][i]+'%;top:'+ [49,30,33,59,80,79,49][i]+'%;--x:'+(i%2?30:-30)+'%;animation-delay:'+i*.06+'s">'+(bubbles?'':icon('heart'))+'</i>').join('');
-}
-function foamPlay(){
- const box=$('bubbles');
- box.replaceChildren();
- if(scene!==2||step!==2)return;
- for(const [x,y] of [[2,22],[76,11],[82,57]]){
-   const bubble=document.createElement('button');
-   bubble.className='soap-bubble';
-   bubble.style.left=x+'%';bubble.style.top=y+'%';
-   bubble.setAttribute('aria-label','비눗방울 터뜨리기');
-   bubble.onclick=()=>{
-     play('pop');bubble.remove();
-     if(!box.childElementCount){sparkle(true);nudge()}
-   };
-   box.appendChild(bubble);
+
+const rooms=[
+ ['돌보기','heart','#ffa89c',{cold:'감기 돌보기',diaper:'기저귀 갈기',bath:'거품 목욕',salon:'뽀송 미용실',bugs:'벌레 잡기',teeth:'치카치카'}],
+ ['요리','soup','#ffda74',{milk:'우유 타기',banana:'바나나 퓨레',sticks:'과자 굽기',juice:'생과일주스',yogurt:'과일 요거트',porridge:'사과죽'}],
+ ['놀이터','sky','#91dfc7',{fish:'물고기 낚시',forest:'숲속 기차',pool:'빙글 범퍼카',candy:'과자 나라',hide:'물놀이',sky:'풍선 여행'}],
+ ['꿈나라','moon','#cbb6ff',{mobile:'모빌 꾸미기',lamp:'별빛 스탠드',story:'별빛 동화',bed:'자장자장'}]
+];
+const all=rooms.flatMap(r=>Object.keys(r[3]));
+const titles=Object.assign({},...rooms.map(r=>r[3]));
+const field=$('playfield'),overlay=$('overlay'),lobby=$('lobby');
+let kind='cat',tab=0,active='',dispose,session=0,finished=false,track,timed=false;
+const read=k=>{try{return localStorage.getItem('podo2-'+k)}catch{return null}};
+const save=(k,v)=>{try{localStorage.setItem('podo2-'+k,v)}catch{}};
+if(Object.keys(names).includes(read('pal')))kind=read('pal');
+function haltMusic(){if(track){try{track.stop()}catch{}track=null}}
+let tunePending=0;
+async function tune(i){
+ const t=++tunePending, s=session;
+ haltMusic();
+ if(!sound||!context)return;
+ if(context.state!=='running')context.resume().catch(()=>{});
+ const name='dream'+i;
+ try{
+ if(!clips[name]){
+  const buff=window.podoAudio?Uint8Array.from(atob(window.podoAudio[name]),c=>c.charCodeAt(0)).buffer:await (await fetch('assets/'+name+'.wav')).arrayBuffer();
+  clips[name]=await new Promise((ok,fail)=>context.decodeAudioData(buff,ok,fail));
  }
+ if(!sound||s!==session||t!==tunePending)return;
+ track=context.createBufferSource();track.buffer=clips[name];
+ const gain=context.createGain();gain.gain.value=.65;track.connect(gain);gain.connect(context.destination);track.start();
+ }catch{}
 }
-function showOutfit(){
- $('outfit').innerHTML=scene===1?propArt('bib'):scene===2&&step<3?propArt('bath'):(scene===0&&step===3||scene===3)?propArt('blanket'):'';
- $('extra').innerHTML=scene===2&&step===2?propArt('foam'):'';
- if((scene===2&&step>0&&step<3)||(scene===3&&step>=2)){
-  $('extra').innerHTML+='<span style="position:absolute;left:7%;top:64%;width:26%;height:26%">'+itemArt(scene===2?'duck':'bear')+'</span>';
+$('sound').addEventListener('click',()=>{if(!sound)haltMusic()});
+const owned=id=>read(kind+'-'+id)==='1';
+const on=(el,fn)=>el.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(b){play('pop');fn(b)}
+});
+function showMenu(){
+ game.dataset.mode='menu';game.dataset.scene=tab;
+ $('hint').innerHTML='<span>토닥토닥</span> <small>놀이방</small>';
+ if(tab===2){
+   $('hint').innerHTML='<span id="modes"><button aria-pressed="'+!timed+'">자유 놀이</button><button aria-pressed="'+timed+'">1분 도전</button></span>';
+   $('modes').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{timed=!!i;play('pop');showMenu()});
  }
+ $('home').innerHTML=toy('star')+'<b>'+all.filter(owned).length+'</b>';
+ $('home').setAttribute('aria-label','별 스티커 모음');
+ $('pals').innerHTML=Object.keys(names).map(k=>'<button data-pal="'+k+'" aria-pressed="'+(kind===k)+'" data-mood="'+(kind===k?'happy':'idle')+'">'+friendArt(k)+'<span>'+names[k]+'</span></button>').join('');
+ $('tabs').innerHTML=rooms.map(([title,key,color],i)=>'<button style="--t:'+color+'" aria-pressed="'+(i===tab)+'" data-tab="'+i+'">'+toy(key)+'<span>'+title+'</span></button>').join('');
+ $('shelf').style.setProperty('--t',rooms[tab][2]);
+ $('games').dataset.count=Object.keys(rooms[tab][3]).length;
+ $('games').innerHTML=Object.entries(rooms[tab][3]).map(([id,title])=>'<button data-game="'+id+'">'+toy(id)+'<span>'+title+'</span>'+(owned(id)?'<i>'+toy('star')+'</i>':'')+'</button>').join('');
 }
-function mood(m){pet.dataset.mood=m}
-function render(){
- const s=scenes[scene],done=step===3;
- game.dataset.scene=scene; game.dataset.done=done;
- foamPlay();
- hearts();showOutfit();mood(done?(scene===3?'asleep':'happy'):s.moods[step]);
- if(done){
-   say(icon('heart'),s.end);
-   try{localStorage.setItem('podo-'+kind+'-'+scene,'yes')}catch{}
-   tray.innerHTML='<button class="next" id="again">'+icon('replay')+'한 번 더</button><button class="next primary" id="next">'+(scene===3?'놀이 고르기':'다음 놀이')+icon(scene===3?'home':'next')+'</button>';
-   $('again').onclick=()=>{play('pop');begin(scene)};
-   $('next').onclick=()=>scene===3?openMenu():(play('pop'),begin(scene+1));
-   return;
- }
- const goal=s.keys[step];
- say(itemArt(goal),s.ask[step]);
- tray.innerHTML=order.map(key=>{
-   const used=s.keys.indexOf(key)<step;
-   return '<button class="tool '+(used?'used':key===goal?'target':'')+'" data-key="'+key+'" aria-label="'+things[key]+(used?' 완료':'')+'">'+itemArt(key)+'<span>'+things[key]+'</span>'+(key===goal?icon('hand','hand'):'')+'</button>'
- }).join('');
+function close(){
+ overlay.hidden=true;overlay.replaceChildren();$('safe').inert=false;
 }
-function resetDrag(){
- if(!drag)return;
- drag.button.classList.remove('dragging');drag.ghost?.remove();drag=null;
+function modal(body){
+ overlay.innerHTML='<div class="popbox">'+body+'</div>';
+ $('safe').inert=true;overlay.hidden=false;
+ overlay.querySelector('button')?.focus({preventScroll:true});
 }
-function begin(index){
- timers.forEach(clearTimeout);timers=[];clearTimeout(cheerTimer);resetDrag();
- scene=index;step=0;busy=false;
- pet.className='';pet.innerHTML=friendArt(kind);
- $('extra').innerHTML=$('action').innerHTML=$('particles').innerHTML='';
- order=scenes[scene].keys.slice();
- if(scene!==0||game.dataset.scene!==undefined){
-  for(let i=2;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
- }
- render();
+function album(){
+ modal('<button id="back" aria-label="돌아가기">'+icon('close')+'</button><h2>'+names[kind]+'의 별 스티커 '+all.filter(owned).length+' / '+all.length+'</h2><div id="stickers">'+all.map(id=>'<button aria-label="'+titles[id]+'" data-entry="'+id+'" class="'+(owned(id)?'got':'')+'">'+toy(id)+'</button>').join('')+'</div>');
+ $('back').onclick=close;
+ on($('stickers'),b=>start(b.dataset.entry));
 }
-function nudge(){
- const target=tray.querySelector('.target');
- if(!target)return;
- target.classList.remove('nudge');void target.offsetWidth;target.classList.add('nudge');
+function reset(){
+ ++session;haltMusic();close();
+ if(typeof dispose==='function')dispose();
+ dispose=null;field.replaceChildren();active='';finished=false;
 }
-function use(key){
- if(busy||step===3||!$('chooser').hidden)return;
- const s=scenes[scene];
- if(key!==s.keys[step]){play('pop');nudge();return}
- busy=true;clearTimeout(cheerTimer);play('double');
- $('bubbles').replaceChildren();
- tray.querySelector('.hand')?.remove();
- $('action').innerHTML='<span class="object '+key+'">'+(key==='tissue'?propArt('wipe'):itemArt(key))+'</span>';
- const feedback={tissue:'쓱쓱!',water:'꿀꺽꿀꺽!',blanket:'포근해!',apple:'아삭아삭!',soup:'냠냠!',milk:'꿀꺽!',soap:'보글보글!',duck:'꽥꽥!',towel:'뽀송뽀송!',bear:'꼬옥!',moon:'쿨쿨…',book:'재밌다!'};
- say(icon('heart'),feedback[key]);
- after(500,()=>{
-  step++;hearts();showOutfit();
-  if(key==='moon')game.dataset.done=true;
-  mood(key==='moon'?'asleep':'happy');
-  pet.className='joy';sparkle(scene===2&&step<3);
-  if(step===3)play('shine');
+function home(){
+ reset();lobby.hidden=false;field.hidden=true;showMenu();
+}
+function finish(id,result){
+ if(finished)return;
+ finished=true;save(kind+'-'+id,'1');play('shine');
+ const next=all[(all.indexOf(id)+1)%all.length];
+ const scored=Number.isFinite(result?.score);
+ const record=kind+'-score-'+id;
+ if(scored)save(record,String(Math.max(+read(record)||0,result.score)));
+ const s=session;
+ setTimeout(()=>{
+  if(s!==session)return;
+  modal('<div class="prize" data-mood="happy">'+friendArt(kind)+toy('star')+'</div><h2>'+titles[id]+' 성공!</h2><div id="rewards"><button id="again">'+icon('replay')+'다시</button><button id="next">'+toy(next)+'<span>'+titles[next]+'</span>'+icon('next')+'</button><button id="leave">'+icon('home')+'놀이방</button></div>');
+  $('again').onclick=()=>start(id);$('next').onclick=()=>start(next);$('leave').onclick=home;
+  if(scored){
+    overlay.querySelector('h2').textContent='★'.repeat(result.stars)+'  '+result.score+'점 · 최고 '+read(record)+'점';
+  }
+  if(tab===1){
+    $('next').insertAdjacentHTML('beforebegin','<button id="brushNow">'+toy('tooth')+'양치</button>');
+    $('brushNow').onclick=()=>start('teeth');
+  }
+ },650);
+}
+function start(id){
+ reset();active=id;tab=rooms.findIndex(r=>id in r[3]);
+ lobby.hidden=true;field.hidden=false;
+ game.dataset.mode='play';game.dataset.scene=id==='bath'?2:tab===1?1:tab===3?3:0;
+ $('home').innerHTML=icon('home');$('home').setAttribute('aria-label','놀이방으로');
+ $('hint').textContent=titles[id];
+ const root=document.createElement('div');root.className='stage';root.dataset.play=id;field.appendChild(root);
+ const s=session;
+ const runner=id==='teeth'?runDream:[window.runCare,window.runKitchen,window.runExplore,window.runDream][tab];
+ dispose=runner(id,{root,kind,play,tune,save,read,timed:tab===2&&timed,
+  hint:text=>{if(s===session)$('hint').textContent=text},
+  finish:result=>{if(s===session)finish(id,result)}
  });
- after(1450,()=>{
-  pet.className='';$('action').innerHTML='';busy=false;render();
- });
 }
-speech.onclick=()=>{
- if(step<3)use(scenes[scene].keys[step]);
- else friend.click();
-};
-friend.onclick=()=>{
- if(busy)return;
- play('pop');sparkle(scene===2&&step<3);nudge();
- if(step===3&&scene===3)return;
- clearTimeout(cheerTimer);mood('happy');pet.className='joy';
- cheerTimer=setTimeout(()=>{pet.className='';mood(scenes[scene].moods[step]||'happy')},750);
-};
-tray.addEventListener('pointerdown',e=>{
- const button=e.target.closest('.tool');
- if(!button||busy||drag||!e.isPrimary||e.button!==0)return;
- e.preventDefault();button.setPointerCapture(e.pointerId);
- drag={button,id:e.pointerId,x:e.clientX,y:e.clientY,key:button.dataset.key};
-});
-tray.addEventListener('pointermove',e=>{
- if(!drag||drag.id!==e.pointerId)return;
- if(!drag.ghost&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10){
-   const ghost=document.createElement('div');
-   ghost.className='ghost';ghost.innerHTML=itemArt(drag.key);
-   drag.size=drag.button.offsetWidth*.93;ghost.style.width=ghost.style.height=drag.size+'px';
-   document.body.appendChild(ghost);drag.ghost=ghost;drag.button.classList.add('dragging');
- }
- if(drag.ghost){
-   drag.ghost.style.left=(e.clientX-drag.size*.5)+'px';drag.ghost.style.top=(e.clientY-drag.size*.78)+'px';
- }
-});
-tray.addEventListener('pointerup',e=>{
- if(!drag||e.pointerId!==drag.id)return;
- const {key,ghost,y,button}=drag;
- const r=button.getBoundingClientRect();
- resetDrag();
- if(!ghost||e.clientY<y-25||e.clientX>=r.left-15&&e.clientX<=r.right+15)use(key);
- else nudge();
-});
-for(const event of ['lostpointercapture','pointercancel'])tray.addEventListener(event,e=>{if(drag?.id===e.pointerId)resetDrag()});
-tray.addEventListener('click',e=>{
- const b=e.target.closest('.tool');
- if(e.detail===0&&b)use(b.dataset.key);
-});
-let chosen;
-function choose(k){
- chosen=k;
- for(const b of $('friends').children)b.setAttribute('aria-pressed',String(b.dataset.kind===chosen));
- for(const b of $('scenes').children){
-   const i=Number(b.dataset.index);
-   let earned=false;
-   try{earned=localStorage.getItem('podo-'+chosen+'-'+i)==='yes'}catch{}
-   b.classList.toggle('earned',earned);
-   b.setAttribute('aria-label',scenes[i].title+(earned?' 하트 받음':''));
- }
-}
-function openMenu(){
- resetDrag();play('pop');
- $('chooser').hidden=false;game.inert=true;
- $('friends').innerHTML=Object.keys(names).map(k=>'<button class="animal" data-kind="'+k+'">'+friendArt(k)+names[k]+'</button>').join('');
- $('scenes').innerHTML=scenes.map((s,i)=>'<button class="scene" data-index="'+i+'" style="--color:'+s.color+'">'+itemArt(s.keys[i===2?1:i===3?2:0])+s.title+'</button>').join('');
- choose(kind);$('close').focus({preventScroll:true});
-}
-function closeMenu(){
- $('chooser').hidden=true;game.inert=false;$('home').focus({preventScroll:true});
-}
-$('friends').onclick=e=>{const b=e.target.closest('button');if(b){play('pop');choose(b.dataset.kind)}};
-$('scenes').onclick=e=>{
- const b=e.target.closest('button');
- if(!b)return;
- play('double');kind=chosen;closeMenu();begin(Number(b.dataset.index));
-};
-$('home').onclick=openMenu;$('close').onclick=closeMenu;
-$('chooser').onclick=e=>{if(e.target===$('chooser'))closeMenu()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('chooser').hidden)closeMenu()});
-window.addEventListener('blur',resetDrag);
+on($('pals'),b=>{kind=b.dataset.pal;save('pal',kind);showMenu()});
+on($('tabs'),b=>{tab=Number(b.dataset.tab);showMenu()});
+on($('games'),b=>start(b.dataset.game));
+$('home').onclick=()=>{play('pop');if(active)home();else album()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')active?home():close()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)context?.suspend().catch(()=>{});else if(sound)context?.resume().catch(()=>{})});
 function fit(){
  const r=$('safe').getBoundingClientRect();
- game.style.setProperty('--u',Math.min(r.height*.01,r.width*.0142)+'px');
- const wide=r.width>r.height&&r.height<=520, slim=r.width/r.height<.6;
- const base=wide ? .675 : slim ? .68 : .69;
- game.style.setProperty('--base',base*100+'%');
- game.style.setProperty('--foot',r.y+r.height*base+'px');
- game.style.setProperty('--s',Math.min(r.height*(wide ? .48 : slim ? .427 : .44),r.width*.84)+'px');
- game.style.setProperty('--b',Math.max(46,Math.min(r.height*.085,r.width*.148,85))+'px');
+ game.style.setProperty('--u',Math.min(r.height*.01,r.width*.015)+'px');
+ game.style.setProperty('--s',Math.min(r.height*.44,r.width*.84)+'px');
+ game.style.setProperty('--b',Math.max(44,Math.min(r.height*.085,r.width*.14,78))+'px');
 }
-window.addEventListener('resize',()=>{resetDrag();fit()});
+window.addEventListener('resize',fit);
 if('ResizeObserver' in window)new ResizeObserver(fit).observe($('safe'));
-fit();begin(0);
+fit();home();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.podoAudio){
- navigator.serviceWorker.register('./sw.js').catch(()=>{});
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
 })();

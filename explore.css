@@ -1,0 +1,30 @@
+.xp-board {
+  position:absolute; inset:0; overflow:hidden; isolation:isolate;
+  touch-action:none; -webkit-touch-callout:none; background:#a8ebf6;
+  cursor:pointer; user-select:none;
+}
+.xp-board canvas {display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.xp-board .xp-hud {
+  position:absolute; top:2.4%; left:3%;right:3%;display:flex;justify-content:space-between;
+  font-size:clamp(16px,4.5vmin,32px);pointer-events:none;line-height:1;align-items:center
+}
+.xp-hud .xp-meter,.xp-hud .xp-clock {
+  box-sizing:border-box;border-radius:3em;background:#fffbed;border:.11em solid #985932;
+  display:flex;align-items:center;gap:.12em;height:1.95em;padding:.15em .54em;
+  color:#694331;box-shadow:0 .14em #954f2330,inset 0 -.13em #ffe1a7;
+}
+.xp-hud svg {width:1.27em;height:1.27em}
+.xp-meter svg {fill:#f0dec8;stroke:#d4a882}
+.xp-meter .xp-earned {fill:#ffce37;stroke:#b9682e;animation:xp-pop .46s ease-out}
+.xp-clock span {padding:.11em .08em 0;min-width:1.9em;text-align:center}
+.xp-meter .xp-tally {
+  border-left:.1em solid #ebca91;padding:.08em 0 0 .4em;
+  margin-left:.25em;min-width:1.3em;text-align:center;
+}
+.xp-board[data-timed] .xp-clock {background:#e6fff5;box-shadow:0 .14em #954f2330,inset 0 -.13em #a8ead9}
+.xp-board button.xp-goal {
+  position:absolute;border:0;background:none;min-width:48px;min-height:48px;
+  transform:translate(-50%,-50%);transition:none;touch-action:none;border-radius:55%;
+}
+.xp-board button.xp-goal:focus-visible {outline:4px dashed white;box-shadow:0 0 0 6px #196f98}
+@keyframes xp-pop {40%{transform:scale(1.5) rotate(15deg)}}

@@ -12,44 +12,41 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="dream.css">
+<link rel="stylesheet" href="care.css">
+<link rel="stylesheet" href="kitchen.css">
+<link rel="stylesheet" href="explore.css">
 </head>
 <body>
 <main id="game" aria-label="토닥토닥 아기 동물 돌보기">
   <div id="room" aria-hidden="true"></div>
   <div id="safe">
     <header>
-      <button class="round" id="home" aria-label="친구와 놀이 고르기"></button>
-      <div id="hearts" role="img"></div>
+      <button class="round" id="home" aria-label="놀이방으로"></button>
+      <h1 id="hint" aria-live="polite"></h1>
       <button class="round" id="sound" aria-label="효과음"></button>
     </header>
-    <section id="center">
-      <button class="speech" aria-live="polite" aria-atomic="true"></button>
-      <button id="friend" aria-label="토닥여 주기">
-        <span id="pet"></span>
-        <span id="outfit"></span>
-        <span id="extra"></span>
-        <span id="action"></span>
-        <span id="particles"></span>
-      </button>
-      <div id="bubbles"></div>
+    <div id="playfield"></div>
+    <section id="lobby">
+      <div id="pals"></div>
+      <div id="shelf">
+        <nav id="tabs" aria-label="놀이방"></nav>
+        <div id="games"></div>
+      </div>
     </section>
-    <div id="tray" role="group" aria-label="돌보기 도구"></div>
   </div>
+  <div id="overlay" hidden role="dialog" aria-modal="true"></div>
 </main>
-<div id="chooser" hidden role="dialog" aria-modal="true" aria-label="친구와 놀이 고르기">
-  <div id="panel">
-    <button class="round" id="close" aria-label="돌아가기"></button>
-    <h1>토닥토닥</h1>
-    <h2>누구랑 놀까?</h2>
-    <div id="friends"></div>
-    <h2>무엇을 할까?</h2>
-    <div id="scenes"></div>
-  </div>
-</div>
 <script src="friends.js"></script>
 <script src="items.js"></script>
 <script src="props.js"></script>
 <script src="room.js"></script>
+<script src="art.js"></script>
+<script src="dream.js"></script>
+<script src="care.js"></script>
+<script src="kitchen.js"></script>
+<script src="explore.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
