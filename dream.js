@@ -16,6 +16,14 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
  const timers=[];
  let locked=false,count=0,gesture=null,stage=0,action,move;
  const later=(ms,fn)=>timers.push(setTimeout(fn,ms));
+ // One contact per stroke even when the finger crosses several teeth or stars at once.
+ let lastKey='',lastAt=-Infinity;
+ function sound(key,level=.8){
+   const now=performance.now();
+   if(key===lastKey&&now-lastAt<105)return;
+   lastKey=key;lastAt=now;
+   play(key,level);
+ }
  root.classList.add('dr');
  root.innerHTML='<div class="dr-table"></div><div class="dr-dock"></div>';
  const table=q('.dr-table'),dock=q('.dr-dock');
@@ -29,7 +37,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
  }
  function celebrate(text,fn,delay=750){
    if(locked)return;
-   locked=true;hint(text);play('double');
+   locked=true;hint(text);
    later(delay,fn);
  }
  function pulse(el){
@@ -59,7 +67,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
   if(locked||g.consumed)return;
   const target=touch(e);
   const v=g.value||target;
-  if(v){play('pop');action(v,target,g)}
+  if(v)action(v,target,g);
  };
  root.onlostpointercapture=root.onpointercancel=()=>{gesture=null;q('.dr-floating')?.remove()};
  root.onclick=e=>{const t=e.target.closest('[data-do]');if(!locked&&e.detail===0&&t)action(t.dataset.do,null,{})};
@@ -81,13 +89,15 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
      });
    }
    function place(v,dest){
-     if(v.startsWith('slot')){select=Number(v.slice(4));draw();return}
+     if(v.startsWith('slot')){select=Number(v.slice(4));sound('click',.6);draw();return}
      if(!toys.includes(v))return;
      const slot=dest?.startsWith('slot')?Number(dest.slice(4)):select<0?available():select;
      if(slot<0)return;
      placed[Math.floor(slot/2)][slot%2]=v;select=-1;draw();pulse(qa('.dr-string i')[slot]);
+     sound('ding',.68);
      if(available()<0){
        save(kind+'-decor',JSON.stringify(placed));
+       later(550,()=>sound('twinkle',.65));
        table.classList.add('dr-swing');celebrate('살랑살랑, 예쁘다!',finish,1650);
      }
    }
@@ -99,6 +109,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
    const shade=i=>toy('lamp').replaceAll('#ceb9ff',colors[i]);
    setup('갓을 골라 줘!',stand,colors.map((_,i)=>button(String(i),shade(i))).join(''),v=>{
      if(isNaN(Number(v)))return;
+     sound('snap');
      const selected=+v;save(kind+'-light',String(selected));
      setup('반짝 보석 세 개!',stand,[0,1,2].map((n)=>button('gem'+n,crystal.replace('#ffde67',colors[n+1]))).join(''),(v,dest)=>{
        const free=qa('.dr-base button:not(.full)');
@@ -107,6 +118,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
        if(!gem||gem.classList.contains('full'))return;
        const matched=free.find(b=>b.dataset.do===(dest||v))||free[0];
        gem.classList.add('full');matched.classList.add('full');matched.innerHTML=gem.innerHTML;pulse(matched);
+       sound('twinkle',.7);
        if(++count===3){
         const cord=q('.dr-cord');
         const plug=svg('<rect x="21" y="20" width="78" height="80" rx="24" fill="#fff9c9"/><path d="M58 31 86 56 58 86 33 56Z" fill="#eb9662"/><path d="M40 35h2m35 45h2" stroke="#fff" stroke-width="6"/>');
@@ -116,6 +128,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
         move=(e,g)=>{if(g.value==='plug')float(e,g,crystal)};
         action=value=>{
           if(value!=='plug'&&value!=='port')return;
+          sound('snap');
           const port=q('.dr-port');
           port.insertAdjacentHTML('beforeend',crystal);pulse(port);
           hint('줄을 당겨서 켜 봐!');
@@ -123,6 +136,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
           cord.dataset.do='switch';cord.classList.add('ready');
           action=k=>{
             if(k!=='switch')return;
+            sound('switch');
             q('.dr-stand').classList.add('lit');
             celebrate('별빛이 켜졌어!',finish,1200);
           };
@@ -139,8 +153,10 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
    try{const a=JSON.parse(read(kind+'-decor'));if(Array.isArray(a)&&a.length===3&&a.every(row=>Array.isArray(row)&&row.length===2&&row.every(k=>toys.includes(k))))ornaments=a}catch{}
    const room='<div class="dr-bed">'+mobile(ornaments)+kid('sleepy')+'<i class="dr-light">'+lamp+'</i></div>';
    setup('인형을 골라 줘!',room,['bear','duck','fish'].map(k=>button(k,toy(k))).join(''),v=>{
+    sound('pat',.65);
     const chosen=toy(v);
     setup('이불을 덮어 줘!',room,button('blanket',toy('blanket'),'포근하게'),()=>{
+      sound('rustle',.64);
       q('.dr-kid').insertAdjacentHTML('beforeend',propArt('blanket'));
       q('.dr-kid').append(q('.dr-cuddle'));
       hint('노래를 골라 줘!');
@@ -149,13 +165,19 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
       action=v=>{
         if(v==='sleep'){
           if(chosenSong<0)return;
+          sound('switch',.52);
           q('.dr-bed').classList.add('dim');hint('세 번 토닥토닥!');
           q('.dr-kid').dataset.do='pat';
           dock.innerHTML=button('pat',toy('heart'),'토닥토닥');
           action=w=>{
            if(w!=='pat')return;
+           sound('pat',.56);
            pulse(q('.dr-cuddle'));q('.dr-bed').insertAdjacentHTML('beforeend','<i class="dr-z" style="left:'+(52+count*12)+'%;top:'+(35-count*7)+'%">Z</i>');
-           if(++count>=3){q('.dr-kid').dataset.mood='asleep';celebrate('새근새근, 잘 자!',finish,2400)}
+           if(++count>=3){
+             q('.dr-kid').dataset.mood='asleep';
+             later(360,()=>sound('yawn',.6));
+             celebrate('새근새근, 잘 자!',finish,2400);
+           }
           };
           return;
         }
@@ -176,6 +198,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
    let pasteCount=0;
    setup('치약을 꾹 짜 줘!','<div class="dr-brush">'+brush+'<i></i></div>',button('paste',paste,'치약'),v=>{
      if(v!=='paste')return;
+     sound('squeeze');
      q('.dr-brush i').style.width=++pasteCount*14+'%';pulse(q('.dr-dock button'));
      if(pasteCount===2)celebrate('입을 아~',clean);
    });
@@ -183,7 +206,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
     function scrub(v){
       let t=v==='brush'?q('.dr-tooth:not(.clean)'):q('[data-do="'+v+'"]');
       if(!t||!t.classList.contains('dr-tooth')||t.classList.contains('clean'))return;
-      t.classList.add('clean');t.innerHTML=toy('star');play('pop');pulse(t);
+      t.classList.add('clean');t.innerHTML=toy('star');sound('brush',.72);pulse(t);
       if(++count===8)celebrate('반짝반짝!',rinse);
     }
     setup('이를 쓱쓱 닦아 줘!',closeup,button('brush',brush,'쓱쓱'),scrub,(e,g)=>{
@@ -194,6 +217,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
    }
    function rinse(){
     setup('물을 한 모금!',kid('hungry')+'<div class="dr-sink"></div>',button('water',toy('water'),'물'),()=>{
+      sound('sip');
       hint('볼을 문질러 줘!');
       const face=q('.dr-kid');
       face.dataset.mood='idle';face.dataset.do='gargle';
@@ -201,11 +225,11 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
       dock.innerHTML=button('gargle',toy('soap'),'오글오글');
       function gargle(){
        if(count>=4)return;
-       pulse(qa('.dr-cheek')[count++%2]);play('double');
+       pulse(qa('.dr-cheek')[count++%2]);sound('bubble');
        if(count===4){
         move=null;hint('세면대에 퉤!');
         q('.dr-sink').dataset.do='spit';dock.innerHTML=button('spit',toy('water'),'퉤!');
-        action=v=>{if(v!=='spit')return;qa('.dr-cheek').forEach(i=>i.remove());face.dataset.mood='happy';face.insertAdjacentHTML('beforeend','<i class="dr-stream"></i>');celebrate('깨끗해졌어!',finish,1200)};
+        action=v=>{if(v!=='spit')return;sound('splash');qa('.dr-cheek').forEach(i=>i.remove());face.dataset.mood='happy';face.insertAdjacentHTML('beforeend','<i class="dr-stream"></i>');celebrate('깨끗해졌어!',finish,1200)};
        }
       }
       action=gargle;move=(e,g)=>{if(g.moved&&Math.abs(e.clientX-(g.prev||g.x))>28){g.prev=e.clientX;g.consumed=true;gargle()}};
@@ -221,6 +245,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
     ['다시 빛나는 밤하늘','친구들과 인사해!', ['heart','heart','heart']]
    ];
    function page(i){
+    if(i)sound('paper',.6);
     const [line,request,arr]=scenes[i];
     const coords=[[[20,24],[50,37],[80,22]],[[20,38],[50,31],[80,38]],[[36,57],[57,38],[80,17]],[[20,30],[50,24],[80,30]]][i];
     const scene='<div class="dr-page p'+i+'">'+(i<3?kid('idle'):'')+(i===2?'<i class="dr-ride">'+toy(vehicle)+'</i>':'')+
@@ -228,7 +253,7 @@ window.runDream=(id,{root,kind,play,finish,hint,save,read,tune})=>{
     function visit(v){
      const b=q('.dr-page [data-do="'+v+'"]');
      if(!b||b.classList.contains('found'))return;
-     b.classList.add('found');pulse(b);play('double');
+     b.classList.add('found');pulse(b);sound(['whoosh','boing','twinkle','pat'][i],.72);
      if(i===1){vehicle=arr[+v.slice(1)];b.classList.add('chosen')}
      if(i===2){const ride=q('.dr-ride');ride.style.left=b.style.left;ride.style.top=b.style.top}
      if(i===3){b.dataset.mood='happy';b.insertAdjacentHTML('beforeend',toy('heart'))}

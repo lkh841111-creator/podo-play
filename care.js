@@ -179,6 +179,25 @@
     bow:'리본',crown:'왕관',flower:'꽃',net:'잠자리채',ice:'얼음주머니',ointment:'크림',
     blue:'파랑 밴드',pink:'분홍 밴드',gold:'노랑 밴드',scent:'꽃향기'
   };
+  // Single taps play the tool itself. During a sweep, contact sounds sit under the moving tool.
+  const toolSounds = {
+    magnify:'whoosh', breeze:'blow', tissue:'wipe', thermometer:'beep', pot:'pour', tea:'sip',
+    diaper:'rustle', powder:'pat', shower:'shower', soap:'bubble', duck:'splash',
+    towel:'wipe', dryer:'dryer', lotion:'squeeze', brush:'brush', net:'whoosh',
+    ice:'ding', ointment:'squeeze', scent:'blow'
+  };
+  const motionSounds = {shower:'shower', dryer:'dryer'};
+  function cue(tool,goal,mode){
+    if(mode==='style')return 'twinkle';
+    if(mode==='sticker')return 'snap';
+    if(goal.from==='bin')return 'plop';
+    if(tool!=='hand')return toolSounds[tool];
+    if(goal.from==='closed'||goal.from==='open')return 'velcro';
+    if(goal.from==='leaf')return 'rustle';
+    if(mode==='peel')return 'paper';
+    if(mode==='spread')return 'wipe';
+    return 'bubble';
+  }
   const effect = (k) => {
     if (k==='shower' || k==='pot') return art(path('M23 2L6 49M40 7L37 61M58 4L69 53','none',k==='pot'?'#feaa37':'#53cffe',7));
     if (k==='dryer'||k==='breeze'||k==='scent') return art(path('M73 29H22Q-3 30 11 52M83 51H41Q15 51 25 71M74 72H54','none',k==='scent'?'#fb839e':snow,7));
@@ -209,6 +228,28 @@
       const t=setTimeout(()=>{timers.delete(t); if(!ended)cb();},delay);
       timers.add(t);
     };
+    let endMotion, idleTimer, lastSound='', lastSoundAt=-Infinity;
+    function silence(){
+      clearTimeout(idleTimer);
+      endMotion?.();
+      endMotion=null;
+    }
+    function movingTool(){
+      if(!motionSounds[selected]||!api.loop)return;
+      if(!endMotion)endMotion=api.loop(motionSounds[selected],.64);
+      clearTimeout(idleTimer);
+      idleTimer=setTimeout(silence,220);
+    }
+    function contact(tool,goal){
+      const key=endMotion ? (tool==='shower'?'splash':'rustle') : cue(tool,goal,manner);
+      const now=performance.now();
+      // A single fast stroke can clear several targets in one frame.
+      if(lastSound===key && now-lastSoundAt<(endMotion ? 190 : 105))return;
+      lastSound=key;
+      lastSoundAt=now;
+      if(key==='beep')later(()=>api.play(key,.75),650);
+      else api.play(key,endMotion ? .55 : .86);
+    }
     function size(){
       const {width:w,height:h}=host.getBoundingClientRect();
       const wide=w>=1.20*h;
@@ -294,13 +335,12 @@
       }
       if(k==='tissue' || k==='ice')pet.dataset.mood='idle';
       burst(x,y,k);
+      contact(k,g);
       if(first()){
-        api.play('pop');
         if(!targets.querySelector('.cc-first'))guide();
         return;
       }
       busy=true;
-      api.play('double');
       if(manner!=='zoom')pet.dataset.mood='happy';
       pet.classList.add('cc-wiggle');
       meter.children[index].className='cc-done';
@@ -347,6 +387,7 @@
       later(()=>trail.remove(),460);
     }
     function stop(){
+      silence();
       if(pointer && host.hasPointerCapture(pointer.id))host.releasePointerCapture(pointer.id);
       ghost.hidden=true;
       host.classList.remove('cc-drag');
@@ -375,6 +416,7 @@
       host.classList.add('cc-drag');
       ghost.hidden=false;
       follow(p);
+      movingTool();
       near(a,p,true).forEach(({g})=>hit(g,selected,false));
     }
     function up(e){

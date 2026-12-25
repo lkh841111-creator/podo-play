@@ -1,5 +1,5 @@
 const prefix='podo-play-'+self.registration.scope+'-';
-const version=prefix+'2.1';
+const version=prefix+'2.2';
 const files=[
   "./",
   "index.html",
@@ -20,7 +20,8 @@ const files=[
   "explore.js",
   "game.js",
   "manifest.webmanifest",
-  "assets/double.wav",
+  "sfx.js",
+  "assets/effects.wav",
   "assets/dream0.wav",
   "assets/dream1.wav",
   "assets/dream2.wav",
@@ -29,8 +30,6 @@ const files=[
   "assets/icon-192.png",
   "assets/icon-512.png",
   "assets/Jua.ttf",
-  "assets/pop.wav",
-  "assets/shine.wav",
   "music.js",
   "assets/bgm0.mp3",
   "assets/bgm1.mp3",

@@ -18,30 +18,9 @@ const names={cat:'모모',bunny:'라라',pup:'두부'};
 let sound=true;
 const clips={};
 let context;
-function audioSetup(){
- if(context) return;
- try{
-  context=new (window.AudioContext||window.webkitAudioContext)();
-  for(const name of ['pop','double','shine']){
-    const decode=b=>context.decodeAudioData(b,buf=>{clips[name]=buf},()=>{});
-    if(window.podoAudio) decode(Uint8Array.from(atob(window.podoAudio[name]),x=>x.charCodeAt(0)).buffer);
-    else fetch('assets/'+name+'.wav').then(r=>r.arrayBuffer()).then(decode).catch(()=>{});
-  }
- }catch{}
-}
-function play(name){
- if(!sound||document.hidden) return;
- if(!context){
-  const fx=clips[name]??=podoPlayer(name,name==='shine' ? .17 : .45);
-  fx.currentTime=0;fx.play().catch(()=>{});
-  return;
- }
- if(context.state!=='running') context.resume().catch(()=>{});
- if(!clips[name]) return;
- const src=context.createBufferSource(), volume=context.createGain();
- src.buffer=clips[name]; volume.gain.value=name==='shine' ? .17 : .45;
- src.connect(volume);volume.connect(context.destination);src.start();
-}
+try{context=new (window.AudioContext||window.webkitAudioContext)()}catch{}
+const effects=createEffects(context,()=>sound);
+const {play,loop}=effects;
 try{sound=localStorage.getItem('podo-sound')!=='off'}catch{}
 function soundButton(){
  $('sound').innerHTML=icon(sound?'sound':'mute');
@@ -51,11 +30,11 @@ function soundButton(){
 function setSound(value){
  sound=value; soundButton();
  try{localStorage.setItem('podo-sound',sound?'on':'off')}catch{}
- if(sound)play('pop');
+ if(sound){effects.wake();play('switch')}
  else{haltMusic();pauseAudio()}
  music.masterChanged();
 }
-audioSetup();soundButton();
+soundButton();
 const music=createMusic(context,()=>sound,()=>setSound(true));
 $('sound').onclick=()=>setSound(!sound);
 
@@ -94,7 +73,7 @@ async function tune(i){
 }
 const owned=id=>read(kind+'-'+id)==='1';
 const on=(el,fn)=>el.addEventListener('click',e=>{
- const b=e.target.closest('button');if(b){play('pop');fn(b)}
+ const b=e.target.closest('button');if(b)fn(b);
 });
 function showMenu(){
  music.scene('lobby');
@@ -102,7 +81,7 @@ function showMenu(){
  $('hint').innerHTML='<span>토닥토닥</span> <small>놀이방</small>';
  if(tab===2){
    $('hint').innerHTML='<span id="modes"><button aria-pressed="'+!timed+'">자유 놀이</button><button aria-pressed="'+timed+'">1분 도전</button></span>';
-   $('modes').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{timed=!!i;play('pop');showMenu()});
+   $('modes').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{timed=!!i;play(timed?'clock':'tab');showMenu()});
  }
  $('home').innerHTML=toy('star')+'<b>'+all.filter(owned).length+'</b>';
  $('home').setAttribute('aria-label','별 스티커 모음');
@@ -121,21 +100,23 @@ function modal(body){
  overlay.querySelector('button')?.focus({preventScroll:true});
 }
 function album(){
+ play('paper');
  modal('<button id="back" aria-label="돌아가기">'+icon('close')+'</button><h2>'+names[kind]+'의 별 스티커 '+all.filter(owned).length+' / '+all.length+'</h2><div id="stickers">'+all.map(id=>'<button aria-label="'+titles[id]+'" data-entry="'+id+'" class="'+(owned(id)?'got':'')+'">'+toy(id)+'</button>').join('')+'</div>');
- $('back').onclick=close;
+ $('back').onclick=()=>{play('tab');close()};
  on($('stickers'),b=>start(b.dataset.entry));
 }
 function reset(){
  ++session;haltMusic();close();
  if(typeof dispose==='function')dispose();
- dispose=null;field.replaceChildren();active='';finished=false;
+ effects.reset();dispose=null;field.replaceChildren();active='';finished=false;
 }
 function home(){
- reset();lobby.hidden=false;field.hidden=true;showMenu();
+ const leaving=!!active;reset();if(leaving)play('home',.72);lobby.hidden=false;field.hidden=true;showMenu();
 }
 function finish(id,result){
  if(finished)return;
- finished=true;save(kind+'-'+id,'1');play('shine');
+ finished=true;save(kind+'-'+id,'1');if(tab!==3)play('success',.88);
+ else if(id!=='bed')play('twinkle',.54);
  const next=all[(all.indexOf(id)+1)%all.length];
  const scored=Number.isFinite(result?.score);
  const record=kind+'-score-'+id;
@@ -157,6 +138,7 @@ function finish(id,result){
 function start(id){
  reset();active=id;tab=rooms.findIndex(r=>id in r[3]);
  music.scene(id);
+ play(tab===3?'twinkle':'start',tab===3 ? .44 : .78);
  lobby.hidden=true;field.hidden=false;
  game.dataset.mode='play';game.dataset.scene=id==='bath'?2:tab===1?1:tab===3?3:0;
  $('home').innerHTML=icon('home');$('home').setAttribute('aria-label','놀이방으로');
@@ -164,21 +146,22 @@ function start(id){
  const root=document.createElement('div');root.className='stage';root.dataset.play=id;field.appendChild(root);
  const s=session;
  const runner=id==='teeth'?runDream:[window.runCare,window.runKitchen,window.runExplore,window.runDream][tab];
- dispose=runner(id,{root,kind,play,tune,save,read,timed:tab===2&&timed,
+ dispose=runner(id,{root,kind,play:(...args)=>{if(s===session&&!finished)play(...args)},
+  loop:(...args)=>s===session&&!finished?loop(...args):()=>{},tune,save,read,timed:tab===2&&timed,
   hint:text=>{if(s===session)$('hint').textContent=text},
   finish:result=>{if(s===session)finish(id,result)}
  });
 }
-on($('pals'),b=>{kind=b.dataset.pal;save('pal',kind);showMenu()});
-on($('tabs'),b=>{tab=Number(b.dataset.tab);showMenu()});
+on($('pals'),b=>{kind=b.dataset.pal;play({cat:'bubble',bunny:'boing',pup:'horn'}[kind],.75);save('pal',kind);showMenu()});
+on($('tabs'),b=>{tab=Number(b.dataset.tab);play(['tab','chop','balloon','twinkle'][tab],tab===3 ? .5 : .76);showMenu()});
 on($('games'),b=>start(b.dataset.game));
-$('home').onclick=()=>{play('pop');if(active)home();else album()};
+$('home').onclick=()=>{if(active)home();else album()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')active?home():close()});
 function wake(){
- if(sound&&!document.hidden){context?.resume().catch(()=>{});music.wake()}
+ if(sound&&!document.hidden){context?.resume().catch(()=>{});effects.wake();music.wake()}
 }
 function pauseAudio(){
- music.pause();
+ effects.pause();music.pause();
  if(context)context.suspend().catch(()=>{});
  else{
   Object.values(clips).forEach(clip=>clip.pause());

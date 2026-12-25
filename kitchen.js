@@ -212,6 +212,53 @@ window.runKitchen=(id,api)=>{
   const t=setTimeout(()=>{timers.delete(t);if(!disposed)cb()},ms);
   timers.add(t);
  }
+ // A held button advances every 360 ms. Keep a single stream alive between
+ // advances, including the last short pour or spin after a quick tap.
+ let stopFlow=null,flowSerial=0;
+ function endFlow(){
+  ++flowSerial;
+  if(stopFlow){stopFlow();stopFlow=null}
+ }
+ function flow(name,volume,tail){
+  if(!api.loop){api.play(name,volume);return}
+  const ticket=++flowSerial;
+  if(!stopFlow)stopFlow=api.loop(name,volume);
+  later(tail,()=>{if(flowSerial===ticket)endFlow()});
+ }
+ // Offset one-shot sounds to the frame where the object makes contact.
+ const cues={
+  wash:['splash',55,.8],grate:['grate',0,.75],rice:['stir',0,.78],cool:['blow',0,.78],
+  powder:['sprinkle',85,.85],cap:['snap',0,.82],shake:['shake',0,.8],
+  peel:['peel',0,.86],slice:['chop',115,.84],cut:['chop',115,.84],
+  drop:['plop',155,.84],mash:['squeeze',105,.82],load:['click',0,.87],
+  fruit:['plop',140,.83],veggie:['plop',140,.83],stir:['stir',0,.84],
+  yog:['plop',115,.83],transfer:['plop',115,.83],top:['twinkle',145,.74],
+  bib:['rustle',0,.86],
+  feed:[({milk:'drink',juice:'drink',sticks:'crunch'})[id]||'munch',295,.92]
+ };
+ let lastCue=-Infinity;
+ function soundAction(done){
+  if(action==='water'||action==='pour')return flow('pour',.81,445);
+  if(action==='mix')return flow('blend',.72,410);
+  if(action==='bake'){
+   if(!pointer?.ovenStarted){
+    api.play('click',.76);
+    if(pointer)pointer.ovenStarted=true;
+   }
+   if(done)later(280,()=>api.play('ding',.88));
+   return;
+  }
+  if(action==='rice')flow('boil',.5,470);
+  const [name,delay,level]=cues[action],frame=n,which=step;
+  const strike=()=>{
+   // A fast swipe may pass through several steps in a single animation.
+   const now=performance.now();
+   if(step!==which||frame!==n||(mode==='rub'&&now-lastCue<145))return;
+   lastCue=now;
+   api.play(name,level);
+  };
+  if(delay)later(delay,strike);else strike();
+ }
  function release(){
   if(!pointer)return;
   const p=pointer; pointer=null;
@@ -227,7 +274,7 @@ window.runKitchen=(id,api)=>{
   n++;draw(key);
   if(action==='feed')rack.querySelector('button').innerHTML=tool('one')+(n<bites?'<span>'+hand+'</span>':'');
   const done=n===total;
-  api.play(done?'double':'pop');
+  soundAction(done);
   if(done||action==='feed'){
    locked=true;kc.dataset.lock=1;release();
    later(action==='feed'?840:done&&['shake','bake','pour','top','mash'].includes(action)?960:570,()=>{
@@ -273,11 +320,11 @@ window.runKitchen=(id,api)=>{
   const p=pointer;release();if(!p.used)hit(p.key);
  }
  kc.addEventListener('pointerdown',down);kc.addEventListener('pointermove',move);
- kc.addEventListener('pointerup',up);kc.addEventListener('pointercancel',release);
+ kc.addEventListener('pointerup',up);kc.addEventListener('pointercancel',()=>{endFlow();release()});
  kc.addEventListener('lostpointercapture',e=>{if(pointer?.id===e.pointerId)release()});
  kc.addEventListener('click',e=>{if(e.detail===0&&e.target.closest('button'))hit(e.target.closest('button').dataset.key||(Array.isArray(mode)?mode[0]:'one'))});
  const observer=new ResizeObserver(resize);observer.observe(kc);
  start();
- return ()=>{disposed=true;release();observer.disconnect();timers.forEach(clearTimeout);timers.clear();kc.remove()};
+ return ()=>{disposed=true;endFlow();release();observer.disconnect();timers.forEach(clearTimeout);timers.clear();kc.remove()};
 };
 })();
